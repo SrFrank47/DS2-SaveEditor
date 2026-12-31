@@ -1,0 +1,10 @@
+DS2-Save/
+backups/
+web/ds2-logo.png
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+unpacked/
+*.bak

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DS2-SaveEditor — Death Stranding 2</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <!-- Si colocas un PNG oficial en web/ds2-logo.png se muestra automáticamente; si no, usa el SVG -->
+      <img
+        src="ds2-logo.png"
+        alt="Death Stranding 2"
+        class="official-logo"
+        onerror="this.style.display='none'; document.getElementById('ds2SvgLogo').style.display='block';"
+      />
+      <svg id="ds2SvgLogo" class="ds2-svg-logo" viewBox="0 0 370 58" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Death Stranding 2">
+        <!-- Hebras colgantes (strands) -->
+        <g stroke="#38C8FF" stroke-opacity="0.55" stroke-width="1">
+          <line x1="16" y1="26" x2="16" y2="54" />
+          <line x1="58" y1="26" x2="58" y2="48" />
+          <line x1="126" y1="26" x2="126" y2="56" />
+          <line x1="196" y1="26" x2="196" y2="46" />
+          <line x1="258" y1="26" x2="258" y2="55" />
+          <line x1="308" y1="26" x2="308" y2="49" />
+        </g>
+        <text x="2" y="24" fill="#EAF4FF" font-family="'Segoe UI', Arial, sans-serif" font-weight="300" font-size="22" letter-spacing="5.5">DEATH STRANDING</text>
+        <text x="322" y="25" fill="#F26A21" font-family="'Segoe UI', Arial, sans-serif" font-weight="700" font-size="25">2</text>
+        <text x="4" y="42" fill="#7FA4C4" font-family="Consolas, monospace" font-size="9.5" letter-spacing="4.2">ON THE BEACH // SAVE EDITOR</text>
+      </svg>
+
+      <div class="brand-tag">
+        <span class="badge-db">DRAWBRIDGE TERMINAL</span>
+        <span class="sub">PS5 LOCAL UTILITY · SrFrank47</span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <label class="btn btn-secondary" for="fileInput">[+] CARGAR CHECKPOINT.DAT</label>
+      <input type="file" id="fileInput" accept=".dat" hidden />
+      <button id="exportBtn" class="btn btn-primary" disabled>EXPORTAR CHECKPOINT.DAT</button>
+    </div>
+
+     <div class="actions">
+   <label class="btn btn-secondary" for="fileInput">[+] CARGAR ARCHIVO</label>
+   <input type="file" id="fileInput" accept=".dat" hidden />
+   <button id="exportBtn" class="btn btn-secondary" disabled>DESCARGAR .DAT</button>
+   <button id="pushPs5Btn" class="btn btn-primary hidden">ENVIAR A PS5 (AUTO-DESMONTAR)</button>
+ </div>
+
+  </header>
+
+  <main class="container">
+     <!-- Barra de conexión directa con GarlicSaveMgr (PS5) -->
+ <section class="garlic-bar">
+   <div class="garlic-row">
+     <span class="badge-db">PS5 // GARLICSAVEMGR LAN</span>
+     <input type="text" id="garlicUrl" value="http://192.168.1.9:8082" placeholder="http://IP_PS5:8082" />
+     <button id="garlicConnectBtn" class="btn btn-secondary">CONECTAR PS5</button>
+     <select id="garlicSlotSelect" class="hidden"></select>
+     <button id="garlicLoadBtn" class="btn btn-primary hidden">CARGAR DESDE PS5</button>
+   </div>
+   <small id="garlicHint" class="muted">Cierra Death Stranding 2 en tu PS5 antes de subir cambios. El desmontaje es automático y se guarda backup local en <code>backups/</code>.</small>
+ </section>
+
+    <!-- Zona Drag & Drop -->
+    <section id="dropZone" class="dropzone">
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner tr"></div>
+      <div class="hud-corner bl"></div>
+      <div class="hud-corner br"></div>
+      <div class="drop-icon">◇</div>
+      <h2>CONECTAR ARCHIVO <code>checkpoint.dat</code></h2>
+      <p>Compatible con guardados manuales, autoguardados y puntos de control descifrados con GarlicSaveMgr.</p>
+      <p class="hint">RECOMENDACIÓN UCA: utiliza un <strong>Guardado manual</strong> y conserva siempre una copia original.</p>
+    </section>
+
+    <!-- Panel principal -->
+    <section id="workspace" class="hidden">
+      <div id="warnBanner" class="banner banner-warn hidden"></div>
+      <div id="statusToast" class="banner banner-ok hidden"></div>
+
+      <!-- Resumen del guardado -->
+      <div class="meta-grid">
+        <div class="card">
+          <span class="label">PEDIDO / REGISTRO ACTUAL</span>
+          <strong id="metaTitle">—</strong>
+          <small id="metaDesc" class="muted">—</small>
+        </div>
+        <div class="card">
+          <span class="label">TIPO DE GUARDADO</span>
+          <strong id="metaKind">—</strong>
+          <small id="metaBuild" class="mono muted">—</small>
+        </div>
+        <div class="card">
+          <span class="label">INTEGRIDAD MD5 (XOR 0x06)</span>
+          <strong id="metaMd5Status">—</strong>
+          <small id="metaMd5" class="mono muted">—</small>
+        </div>
+      </div>
+
+      <!-- Pestañas -->
+      <nav class="tabs">
+        <button class="tab active" data-tab="facilities">INSTALACIONES (44)</button>
+        <button class="tab" data-tab="player">JUGADOR Y LIKES</button>
+        <button class="tab" data-tab="sections">SECCIONES DECIMA</button>
+      </nav>
+
+      <!-- Pestaña Instalaciones -->
+      <div id="tab-facilities" class="tab-panel active">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <input type="text" id="facSearch" placeholder="Filtrar por ID o instalación..." />
+            <label class="check">
+              <input type="checkbox" id="onlyDiscovered" />
+              Solo descubiertas
+            </label>
+          </div>
+          <div class="toolbar-group">
+            <input type="number" id="bulkVal" value="9999" min="0" max="999999" />
+            <button id="bulkDiscBtn" class="btn btn-secondary">APLICAR A DESCUBIERTAS</button>
+            <button id="bulkAllBtn" class="btn btn-primary">APLICAR A TODAS (44)</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Instalación</th>
+                <th>Nivel</th>
+                <th class="col-chiral">Cristales</th>
+                <th>Resinas</th>
+                <th>Metales</th>
+                <th>Cerámicas</th>
+                <th>Químicos</th>
+                <th>Aleaciones</th>
+              </tr>
+            </thead>
+            <tbody id="facTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pestaña Jugador y Likes -->
+      <div id="tab-player" class="tab-panel">
+        <div class="form-grid">
+          <div class="card">
+            <h3>LIKES // SECCIÓN 0x202659D5</h3>
+            <label class="field">
+              <span>Likes de NPCs</span>
+              <input type="number" id="likesNpc" min="0" max="99999999" />
+            </label>
+            <label class="field">
+              <span>Likes de otros portadores</span>
+              <input type="number" id="likesPorters" min="0" max="99999999" />
+            </label>
+            <label class="field">
+              <span>Likes otorgados</span>
+              <input type="number" id="likesGiven" min="0" max="99999999" />
+            </label>
+          </div>
+          <div class="card">
+            <h3>SAM // CRISTALES QUIRALES (0x58FF61E3)</h3>
+            <label class="field">
+              <span>Cristales quirales encima</span>
+              <input type="number" id="samChiral" min="0" max="999999" />
+            </label>
+            <div class="toolbar-group" style="margin-top: 6px;">
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('samChiral').value=99999">99,999 (TOPE)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>RELOJ Y TIEMPO DE JUEGO</h3>
+            <label class="field">
+              <span>Día actual (0x3926C2C4)</span>
+              <input type="number" id="clockDay" min="0" max="99999" />
+            </label>
+            <label class="field">
+              <span>Hora del día (0.0 – 23.99)</span>
+              <input type="number" id="clockHour" min="0" max="23.99" step="0.25" />
+            </label>
+            <label class="field">
+              <span>Tiempo jugado (horas)</span>
+              <input type="number" id="playtimeHours" min="0" step="0.1" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pestaña Secciones -->
+      <div id="tab-sections" class="tab-panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Section ID</th>
+                <th>Offset Payload</th>
+                <th>Tamaño (bytes)</th>
+                <th>Versión</th>
+              </tr>
+            </thead>
+            <tbody id="secTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

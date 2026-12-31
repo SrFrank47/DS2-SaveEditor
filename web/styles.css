@@ -1,0 +1,401 @@
+:root {
+  --bg: #05080c;
+  --bg-grid: rgba(56, 200, 255, 0.035);
+  --panel: rgba(11, 18, 27, 0.92);
+  --panel-2: #101b29;
+  --border: rgba(56, 200, 255, 0.22);
+  --border-strong: rgba(56, 200, 255, 0.55);
+  --text: #e6f2ff;
+  --muted: #7c97b3;
+  --cyan: #38c8ff;       /* Holograma / Menú DS2 */
+  --cyan-glow: rgba(56, 200, 255, 0.16);
+  --orange: #f26a21;     /* Drawbridge */
+  --orange-hover: #ff7e38;
+  --chiral: #e5b94c;     /* Cristales quirales */
+  --ok: #2ee6a6;
+  --warn: #f2a93b;
+  --danger: #ff5757;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  line-height: 1.45;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(56, 200, 255, 0.10), transparent 42%),
+    radial-gradient(circle at 85% 10%, rgba(242, 106, 33, 0.07), transparent 36%),
+    linear-gradient(var(--bg-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+  min-height: 100vh;
+}
+
+/* Barra superior estilo Terminal UCA / Drawbridge */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 24px;
+  background: rgba(6, 11, 17, 0.94);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55);
+  gap: 16px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.official-logo {
+  height: 44px;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(56, 200, 255, 0.25));
+}
+
+.ds2-svg-logo {
+  display: none; /* Se muestra automáticamente si no existe ds2-logo.png */
+  height: 46px;
+  width: auto;
+}
+
+.brand-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+
+.badge-db {
+  font-family: Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  color: var(--orange);
+}
+
+.brand-tag .sub {
+  font-family: Consolas, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  letter-spacing: 0.8px;
+}
+
+.actions { display: flex; gap: 10px; }
+
+/* Botones técnicos */
+.btn {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 9px 15px;
+  font-family: Consolas, "Segoe UI", monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  text-transform: uppercase;
+}
+
+.btn-primary {
+  background: var(--orange);
+  color: #090c10;
+  border-color: var(--orange);
+  box-shadow: 0 0 14px rgba(242, 106, 33, 0.28);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--orange-hover);
+  box-shadow: 0 0 20px rgba(242, 106, 33, 0.48);
+}
+
+.btn-secondary {
+  background: rgba(56, 200, 255, 0.08);
+  color: var(--cyan);
+  border-color: var(--border-strong);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: rgba(56, 200, 255, 0.18);
+  box-shadow: 0 0 14px var(--cyan-glow);
+}
+
+.btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+.container { max-width: 1320px; margin: 24px auto; padding: 0 20px 48px; }
+
+/* Zona Drag & Drop holográfica */
+.dropzone {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--panel);
+  padding: 64px 24px;
+  text-align: center;
+  transition: 0.2s ease;
+  overflow: hidden;
+}
+.dropzone::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(56, 200, 255, 0.06), transparent 45%);
+  pointer-events: none;
+}
+.dropzone.dragover {
+  border-color: var(--cyan);
+  box-shadow: 0 0 28px var(--cyan-glow) inset, 0 0 24px var(--cyan-glow);
+}
+
+.hud-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: var(--cyan);
+  border-style: solid;
+  pointer-events: none;
+}
+.hud-corner.tl { top: 8px; left: 8px; border-width: 2px 0 0 2px; }
+.hud-corner.tr { top: 8px; right: 8px; border-width: 2px 2px 0 0; }
+.hud-corner.bl { bottom: 8px; left: 8px; border-width: 0 0 2px 2px; }
+.hud-corner.br { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; }
+
+.drop-icon {
+  font-size: 2.8rem;
+  color: var(--cyan);
+  text-shadow: 0 0 18px rgba(56, 200, 255, 0.65);
+  margin-bottom: 6px;
+}
+.dropzone h2 {
+  margin: 4px 0 10px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  font-size: 1.15rem;
+}
+.dropzone code {
+  color: var(--cyan);
+  font-family: Consolas, monospace;
+}
+.dropzone p { margin: 4px 0; color: var(--muted); font-size: 0.9rem; }
+.dropzone .hint {
+  font-family: Consolas, monospace;
+  font-size: 0.8rem;
+  margin-top: 14px;
+  color: var(--chiral);
+}
+
+.hidden { display: none !important; }
+
+/* Banners */
+.banner {
+  padding: 10px 14px;
+  border-radius: 2px;
+  margin-bottom: 14px;
+  font-family: Consolas, "Segoe UI", monospace;
+  font-size: 0.84rem;
+  border-left: 3px solid;
+}
+.banner-warn {
+  background: rgba(242, 169, 59, 0.10);
+  border: 1px solid rgba(242, 169, 59, 0.45);
+  border-left-color: var(--warn);
+  color: #ffd791;
+}
+.banner-ok {
+  background: rgba(56, 200, 255, 0.10);
+  border: 1px solid var(--border-strong);
+  border-left-color: var(--cyan);
+  color: #c8f0ff;
+}
+
+/* Tarjetas de estado */
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--cyan);
+  border-radius: 2px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.card h3 {
+  margin: 0 0 12px;
+  font-family: Consolas, monospace;
+  font-size: 0.88rem;
+  letter-spacing: 1.4px;
+  color: var(--cyan);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.label {
+  font-family: Consolas, monospace;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: var(--cyan);
+  letter-spacing: 1.2px;
+}
+.muted { color: var(--muted); font-size: 0.8rem; }
+.mono { font-family: Consolas, monospace; font-size: 0.8rem; }
+
+/* Pestañas */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.tab {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  padding: 10px 18px;
+  font-family: Consolas, monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+.tab:hover { color: var(--text); }
+.tab.active {
+  color: var(--cyan);
+  background: rgba(56, 200, 255, 0.08);
+  border-color: var(--border);
+  border-bottom: 2px solid var(--cyan);
+}
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* Barra de herramientas */
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.toolbar-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+input[type="text"], input[type="number"] {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 7px 10px;
+  font-family: Consolas, "Segoe UI", monospace;
+  font-size: 0.86rem;
+}
+input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan-glow);
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.check input { accent-color: var(--cyan); }
+
+/* Tablas */
+.table-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow-x: auto;
+}
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+th, td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(56, 200, 255, 0.12);
+  text-align: left;
+}
+th {
+  background: rgba(16, 27, 41, 0.96);
+  color: var(--cyan);
+  font-family: Consolas, monospace;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.9px;
+  position: sticky;
+  top: 0;
+}
+th.col-chiral { color: var(--chiral); }
+tbody tr:hover { background: rgba(56, 200, 255, 0.06); }
+td input[type="number"] { width: 88px; padding: 5px 7px; }
+td input.lvl-input { width: 56px; border-color: rgba(242, 106, 33, 0.45); color: #ffb387; }
+
+/* Formularios Jugador */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+.field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.field span { font-size: 0.88rem; color: var(--muted); }
+.field input { width: 150px; text-align: right; }
+
+/* Barra LAN GarlicSaveMgr */
+.garlic-bar {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--orange);
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.garlic-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.garlic-row input[type="text"] { min-width: 220px; }
+.garlic-row select {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  padding: 8px 10px;
+  font-family: Consolas, monospace;
+  font-size: 0.84rem;
+  min-width: 260px;
+}
