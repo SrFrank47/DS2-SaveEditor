@@ -134,7 +134,10 @@ def _save_local_backup(save_name: str, raw_bytes: bytes) -> str:
 
 class DS2Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
-        return
+        msg = fmt % args
+        if "/api/progress" not in msg:
+            print(f"[DS2] {msg}", flush=True)
+
 
     def _send_json(self, obj: dict, status: int = HTTPStatus.OK) -> None:
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -247,6 +250,7 @@ class DS2Handler(BaseHTTPRequestHandler):
             try:
                 _reset_progress("Conectando con GarlicSaveMgr en la PS5...", 30)
                 req = json.loads(body.decode("utf-8")) if body else {}
+                print(f"[PS5] Conectando a: {req.get('url', '')!r}", flush=True)
                 client = GarlicClient(req.get("url", ""))
                 _update_progress(
                     70, "Consultando lista de guardados de Death Stranding 2..."

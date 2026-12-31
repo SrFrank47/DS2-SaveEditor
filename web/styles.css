@@ -60,10 +60,11 @@ body {
 }
 
 .official-logo {
-  height: 44px;
+  height: 54px;
   width: auto;
   object-fit: contain;
-  filter: drop-shadow(0 0 10px rgba(56, 200, 255, 0.25));
+  mix-blend-mode: screen; /* Vuelve transparente el fondo negro del PNG automáticamente */
+  filter: drop-shadow(0 0 8px rgba(56, 200, 255, 0.25));
 }
 
 .ds2-svg-logo {

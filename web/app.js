@@ -163,17 +163,29 @@ async function connectGarlic() {
   $("garlicConnectBtn").disabled = true;
   try {
     const data = await runWithProgress("CONECTANDO CON PS5 // GARLICSAVEMGR", async () => {
-      const res = await fetch("/api/garlic/saves", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "No se pudo conectar con GarlicSaveMgr.");
-      if (!json.saves?.length) {
-        throw new Error("Conectado a la PS5, pero no se encontraron guardados de Death Stranding 2 (PPSA02015).");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch("/api/garlic/saves", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+          signal: controller.signal,
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "No se pudo conectar con GarlicSaveMgr.");
+        if (!json.saves?.length) {
+          throw new Error("Conectado a la PS5, pero no se encontraron guardados de Death Stranding 2 (PPSA02015).");
+        }
+        return json;
+      } catch (e) {
+        if (e.name === "AbortError") {
+          throw new Error("Tiempo de espera agotado (15s). Revisa la IP de la PS5 y la consola de DS2_SaveEditor.bat.");
+        }
+        throw e;
+      } finally {
+        clearTimeout(timer);
       }
-      return json;
     });
 
     garlicSlots = data.saves;
@@ -189,11 +201,13 @@ async function connectGarlic() {
     sel.classList.remove("hidden");
     $("garlicLoadBtn").classList.remove("hidden");
     $("garlicHint").textContent = `PS5 conectada (${data.url}) · ${garlicSlots.length} guardados de Death Stranding 2 detectados.`;
-  } catch (_) {
+  } catch (err) {
+    console.error("connectGarlic error:", err);
   } finally {
     $("garlicConnectBtn").disabled = false;
   }
 }
+
 
 async function loadFromGarlic() {
   const url = $("garlicUrl").value.trim();

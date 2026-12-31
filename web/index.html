@@ -36,41 +36,28 @@
         <span class="sub">PS5 LOCAL UTILITY · SrFrank47</span>
       </div>
     </div>
- <div class="actions">
-   <span id="dirtyBadge" class="dirty-badge hidden">● CAMBIOS SIN GUARDAR</span>
-   <label class="btn btn-secondary" for="fileInput">[+] CARGAR ARCHIVO</label>
-   <input type="file" id="fileInput" accept=".dat" hidden />
-   <button id="exportBtn" class="btn btn-secondary" disabled>DESCARGAR .DAT</button>
-   <button id="pushPs5Btn" class="btn btn-primary hidden">ENVIAR A PS5 (AUTO-DESMONTAR)</button>
- </div>
 
     <div class="actions">
-      <label class="btn btn-secondary" for="fileInput">[+] CARGAR CHECKPOINT.DAT</label>
+      <span id="dirtyBadge" class="dirty-badge hidden">● CAMBIOS SIN GUARDAR</span>
+      <label class="btn btn-secondary" for="fileInput">[+] CARGAR ARCHIVO</label>
       <input type="file" id="fileInput" accept=".dat" hidden />
-      <button id="exportBtn" class="btn btn-primary" disabled>EXPORTAR CHECKPOINT.DAT</button>
+      <button id="exportBtn" class="btn btn-secondary" disabled>DESCARGAR .DAT</button>
+      <button id="pushPs5Btn" class="btn btn-primary hidden">ENVIAR A PS5 (AUTO-DESMONTAR)</button>
     </div>
-
-     <div class="actions">
-   <label class="btn btn-secondary" for="fileInput">[+] CARGAR ARCHIVO</label>
-   <input type="file" id="fileInput" accept=".dat" hidden />
-   <button id="exportBtn" class="btn btn-secondary" disabled>DESCARGAR .DAT</button>
-   <button id="pushPs5Btn" class="btn btn-primary hidden">ENVIAR A PS5 (AUTO-DESMONTAR)</button>
- </div>
-
   </header>
 
   <main class="container">
-     <!-- Barra de conexión directa con GarlicSaveMgr (PS5) -->
- <section class="garlic-bar">
-   <div class="garlic-row">
-     <span class="badge-db">PS5 // GARLICSAVEMGR LAN</span>
-     <input type="text" id="garlicUrl" value="http://192.168.1.9:8082" placeholder="http://IP_PS5:8082" />
-     <button id="garlicConnectBtn" class="btn btn-secondary">CONECTAR PS5</button>
-     <select id="garlicSlotSelect" class="hidden"></select>
-     <button id="garlicLoadBtn" class="btn btn-primary hidden">CARGAR DESDE PS5</button>
-   </div>
-   <small id="garlicHint" class="muted">Cierra Death Stranding 2 en tu PS5 antes de subir cambios. El desmontaje es automático y se guarda backup local en <code>backups/</code>.</small>
- </section>
+    <!-- Barra de conexión directa con GarlicSaveMgr (PS5) -->
+    <section class="garlic-bar">
+      <div class="garlic-row">
+        <span class="badge-db">PS5 // GARLICSAVEMGR LAN</span>
+        <input type="text" id="garlicUrl" value="http://192.168.1.9:8082" placeholder="http://IP_PS5:8082" />
+        <button id="garlicConnectBtn" class="btn btn-secondary">CONECTAR PS5</button>
+        <select id="garlicSlotSelect" class="hidden"></select>
+        <button id="garlicLoadBtn" class="btn btn-primary hidden">CARGAR DESDE PS5</button>
+      </div>
+      <small id="garlicHint" class="muted">Cierra Death Stranding 2 en tu PS5 antes de subir cambios. El desmontaje es automático y se guarda backup local en <code>backups/</code>.</small>
+    </section>
 
     <!-- Zona Drag & Drop -->
     <section id="dropZone" class="dropzone">
@@ -156,6 +143,17 @@
       <div id="tab-player" class="tab-panel">
         <div class="form-grid">
           <div class="card">
+            <h3>SAM // CRISTALES QUIRALES (0x58FF61E3)</h3>
+            <label class="field">
+              <span>Cristales quirales encima</span>
+              <input type="number" id="samChiral" min="0" max="999999" />
+            </label>
+            <div class="toolbar-group" style="margin-top: 6px;">
+              <button type="button" class="btn btn-secondary" onclick="document.getElementById('samChiral').value=99999; setDirty(true);">99,999 (TOPE)</button>
+            </div>
+          </div>
+
+          <div class="card">
             <h3>LIKES // SECCIÓN 0x202659D5</h3>
             <label class="field">
               <span>Likes de NPCs</span>
@@ -169,16 +167,6 @@
               <span>Likes otorgados</span>
               <input type="number" id="likesGiven" min="0" max="99999999" />
             </label>
-          </div>
-          <div class="card">
-            <h3>SAM // CRISTALES QUIRALES (0x58FF61E3)</h3>
-            <label class="field">
-              <span>Cristales quirales encima</span>
-              <input type="number" id="samChiral" min="0" max="999999" />
-            </label>
-            <div class="toolbar-group" style="margin-top: 6px;">
-              <button type="button" class="btn btn-secondary" onclick="document.getElementById('samChiral').value=99999">99,999 (TOPE)</button>
-            </div>
           </div>
 
           <div class="card">
@@ -217,23 +205,33 @@
       </div>
     </section>
   </main>
-  <div class="modal-head">
-    <span class="badge-db" id="progressTitle">PROCESANDO OPERACIÓN</span>
-    <span class="mono" id="progressPct">0%</span>
+
+  <!-- Modal HUD de progreso en tiempo real -->
+  <div id="progressModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="hud-corner tl"></div>
+      <div class="hud-corner tr"></div>
+      <div class="hud-corner bl"></div>
+      <div class="hud-corner br"></div>
+
+      <div class="modal-head">
+        <span class="badge-db" id="progressTitle">PROCESANDO OPERACIÓN</span>
+        <span class="mono" id="progressPct">0%</span>
+      </div>
+
+      <p id="progressStep" class="progress-step">Iniciando...</p>
+
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
+      </div>
+
+      <ul id="progressLog" class="progress-log"></ul>
+
+      <div id="progressFooter" class="modal-footer hidden">
+        <button id="progressCloseBtn" class="btn btn-primary">ENTENDIDO</button>
+      </div>
+    </div>
   </div>
-
-  <p id="progressStep" class="progress-step">Iniciando...</p>
-
-  <div class="progress-track">
-    <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
-  </div>
-
-  <ul id="progressLog" class="progress-log"></ul>
-
-  <div id="progressFooter" class="modal-footer hidden">
-    <button id="progressCloseBtn" class="btn btn-primary">ENTENDIDO</button>
-  </div>
-</div>
 
   <script src="app.js"></script>
 </body>

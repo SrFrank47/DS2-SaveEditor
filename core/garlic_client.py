@@ -69,22 +69,24 @@ class GarlicClient:
         timeout: int | None = None,
     ) -> bytes:
         url = f"{self.base_url}{path}"
-        req = urllib.request.Request(
-            url, data=data, headers=headers or {}, method=method
-        )
+        req_headers = {"Connection": "close", "User-Agent": "DS2-SaveEditor/1.0"}
+        if headers:
+            req_headers.update(headers)
+        req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+        # Ignorar cualquier proxy/VPN de Windows para tráfico LAN directo hacia la PS5
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
+            with opener.open(req, timeout=timeout or self.timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="ignore")[:200]
+            raise RuntimeError(f"GarlicSaveMgr respondió HTTP {exc.code} en {path}: {detail}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise RuntimeError(
-                f"GarlicSaveMgr respondió HTTP {exc.code} en {path}: {detail}"
+                f"No se pudo conectar con GarlicSaveMgr en {self.base_url} ({exc}). "
+                "Verifica la IP, que GarlicSaveMgr esté abierto y que el Firewall de Windows permita python.exe."
             ) from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(
-                f"No se pudo conectar con GarlicSaveMgr en {self.base_url}. "
-                "Verifica que la PS5 esté encendida y GarlicSaveMgr abierto."
-            ) from exc
+
 
     def _get_json(self, path: str) -> dict:
         raw = self._request(path, method="GET")
