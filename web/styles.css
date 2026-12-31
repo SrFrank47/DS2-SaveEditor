@@ -399,3 +399,112 @@ td input.lvl-input { width: 56px; border-color: rgba(242, 106, 33, 0.45); color:
   font-size: 0.84rem;
   min-width: 260px;
 }
+
+/* Indicador de cambios sin guardar */
+.dirty-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  font-family: Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: var(--chiral);
+  background: rgba(229, 185, 76, 0.12);
+  border: 1px solid rgba(229, 185, 76, 0.45);
+  border-radius: 2px;
+}
+
+/* Modal HUD de progreso */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 11, 0.82);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+}
+
+.modal-box {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  background: #0a111a;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 0 36px rgba(56, 200, 255, 0.18), 0 18px 48px rgba(0, 0, 0, 0.75);
+  padding: 22px 24px;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+#progressPct {
+  color: var(--cyan);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.progress-step {
+  margin: 0 0 12px;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.progress-track {
+  width: 100%;
+  height: 10px;
+  background: #101d2d;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--cyan), #7ee2ff);
+  box-shadow: 0 0 14px rgba(56, 200, 255, 0.65);
+  transition: width 0.22s ease;
+}
+
+.progress-fill.is-error {
+  background: var(--danger);
+  box-shadow: 0 0 14px rgba(255, 87, 87, 0.6);
+}
+
+.progress-fill.is-done {
+  background: linear-gradient(90deg, var(--ok), #7dffcc);
+  box-shadow: 0 0 14px rgba(46, 230, 166, 0.6);
+}
+
+.progress-log {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  background: rgba(5, 8, 12, 0.75);
+  border: 1px solid rgba(56, 200, 255, 0.14);
+  max-height: 170px;
+  overflow-y: auto;
+  font-family: Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.progress-log li { padding: 3px 0; }
+.progress-log li.done { color: var(--ok); }
+.progress-log li.current { color: var(--cyan); font-weight: 700; }
+.progress-log li.err { color: var(--danger); font-weight: 700; }
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}

@@ -13,7 +13,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 PYTHON_VER = "3.13.2"
 EMBED_URL = f"https://www.python.org/ftp/python/{PYTHON_VER}/python-{PYTHON_VER}-embed-amd64.zip"
 

@@ -9,21 +9,113 @@ const MAT_KEYS = [
 
 let state = null;
 let garlicSlots = [];
+let isDirty = false;
 
 const $ = (id) => document.getElementById(id);
 
-// Recordar última IP de GarlicSaveMgr
 const savedUrl = localStorage.getItem("ds2_garlic_url");
 if (savedUrl && $("garlicUrl")) $("garlicUrl").value = savedUrl;
 
+function setDirty(flag) {
+  isDirty = flag;
+  const badge = $("dirtyBadge");
+  if (badge) badge.classList.toggle("hidden", !flag);
+}
+
 function showToast(msg, isError = false) {
   const el = $("statusToast");
-  if (!el) return alert(msg);
+  if (!el) return;
   el.textContent = msg;
   el.className = isError ? "banner banner-warn" : "banner banner-ok";
   el.classList.remove("hidden");
-  setTimeout(() => el.classList.add("hidden"), 8000);
+  setTimeout(() => el.classList.add("hidden"), 9000);
 }
+
+/* === Modal de progreso en tiempo real === */
+function renderProgressUI(pct, step, logItems, status = "running") {
+  $("progressPct").textContent = `${pct}%`;
+  $("progressStep").textContent = step;
+  const fill = $("progressFill");
+  fill.style.width = `${pct}%`;
+  fill.classList.remove("is-done", "is-error");
+  if (status === "done") fill.classList.add("is-done");
+  if (status === "error") fill.classList.add("is-error");
+
+  const ul = $("progressLog");
+  ul.innerHTML = "";
+  (logItems || []).forEach((line, idx, arr) => {
+    const li = document.createElement("li");
+    const isLast = idx === arr.length - 1;
+    if (status === "error" && isLast) {
+      li.className = "err";
+      li.textContent = `✕ ${line}`;
+    } else if (status === "done" || !isLast) {
+      li.className = "done";
+      li.textContent = `✓ ${line}`;
+    } else {
+      li.className = "current";
+      li.textContent = `▸ ${line}`;
+    }
+    ul.appendChild(li);
+  });
+  ul.scrollTop = ul.scrollHeight;
+}
+
+async function runWithProgress(title, taskFn, keepOpenOnSuccess = false) {
+  $("progressTitle").textContent = title;
+  $("progressFooter").classList.add("hidden");
+  $("progressModal").classList.remove("hidden");
+  renderProgressUI(5, "Iniciando...", ["Iniciando..."], "running");
+
+  let polling = true;
+  const pollLoop = async () => {
+    while (polling) {
+      try {
+        const r = await fetch("/api/progress", { cache: "no-store" });
+        if (r.ok) {
+          const p = await r.json();
+          if (p.step) renderProgressUI(p.percent, p.step, p.log, "running");
+        }
+      } catch (_) {}
+      await new Promise((res) => setTimeout(res, 120));
+    }
+  };
+
+  const pollPromise = pollLoop();
+  try {
+    const result = await taskFn();
+    polling = false;
+    await pollPromise;
+
+    // Leer estado final exacto del servidor
+    try {
+      const r = await fetch("/api/progress", { cache: "no-store" });
+      if (r.ok) {
+        const p = await r.json();
+        renderProgressUI(100, p.step || "Operación completada.", p.log, "done");
+      }
+    } catch (_) {
+      renderProgressUI(100, "Operación completada.", ["Operación completada."], "done");
+    }
+
+    if (keepOpenOnSuccess) {
+      $("progressFooter").classList.remove("hidden");
+    } else {
+      setTimeout(() => $("progressModal").classList.add("hidden"), 550);
+    }
+    return result;
+  } catch (err) {
+    polling = false;
+    await pollPromise;
+    renderProgressUI(100, err.message || "Error inesperado.", [err.message || "Error"], "error");
+    $("progressFooter").classList.remove("hidden");
+    throw err;
+  }
+}
+
+$("progressCloseBtn").addEventListener("click", () => {
+  $("progressModal").classList.add("hidden");
+});
 
 function buildPatchPayload() {
   return {
@@ -47,42 +139,46 @@ function buildPatchPayload() {
 async function uploadFile(file) {
   if (!file) return;
   try {
-    const buf = await file.arrayBuffer();
-    const res = await fetch("/api/load", {
-      method: "POST",
-      headers: { "X-Filename": encodeURIComponent(file.name) },
-      body: buf,
+    const data = await runWithProgress("CARGANDO ARCHIVO LOCAL", async () => {
+      const buf = await file.arrayBuffer();
+      const res = await fetch("/api/load", {
+        method: "POST",
+        headers: { "X-Filename": encodeURIComponent(file.name) },
+        body: buf,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Error al leer el archivo.");
+      return json;
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Error al leer el archivo.");
     state = data;
+    setDirty(false);
     renderAll();
     showToast(`Guardado local cargado: ${data.filename} (${data.facilities.length} instalaciones).`);
-  } catch (err) {
-    alert("Error: " + err.message);
-  }
+  } catch (_) {}
 }
 
 async function connectGarlic() {
   const url = $("garlicUrl").value.trim();
   localStorage.setItem("ds2_garlic_url", url);
-  const btn = $("garlicConnectBtn");
-  btn.disabled = true;
-  btn.textContent = "CONECTANDO...";
+  $("garlicConnectBtn").disabled = true;
   try {
-    const res = await fetch("/api/garlic/saves", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+    const data = await runWithProgress("CONECTANDO CON PS5 // GARLICSAVEMGR", async () => {
+      const res = await fetch("/api/garlic/saves", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "No se pudo conectar con GarlicSaveMgr.");
+      if (!json.saves?.length) {
+        throw new Error("Conectado a la PS5, pero no se encontraron guardados de Death Stranding 2 (PPSA02015).");
+      }
+      return json;
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "No se pudo conectar con GarlicSaveMgr.");
-    garlicSlots = data.saves || [];
+
+    garlicSlots = data.saves;
     const sel = $("garlicSlotSelect");
     sel.innerHTML = "";
-    if (!garlicSlots.length) {
-      throw new Error("Conectado a la PS5, pero no se encontraron guardados de Death Stranding 2 (PPSA02015).");
-    }
     const tags = { manual: "[MANUAL ★]", autosave: "[AUTO]", checkpoint: "[CHK]", other: "[OTRO]" };
     for (const s of garlicSlots) {
       const opt = document.createElement("option");
@@ -93,11 +189,9 @@ async function connectGarlic() {
     sel.classList.remove("hidden");
     $("garlicLoadBtn").classList.remove("hidden");
     $("garlicHint").textContent = `PS5 conectada (${data.url}) · ${garlicSlots.length} guardados de Death Stranding 2 detectados.`;
-  } catch (err) {
-    alert("Error GarlicSaveMgr: " + err.message);
+  } catch (_) {
   } finally {
-    btn.disabled = false;
-    btn.textContent = "CONECTAR PS5";
+    $("garlicConnectBtn").disabled = false;
   }
 }
 
@@ -105,25 +199,25 @@ async function loadFromGarlic() {
   const url = $("garlicUrl").value.trim();
   const idx = parseInt($("garlicSlotSelect").value, 10);
   const slot = garlicSlots.find((s) => s.idx === idx);
-  const btn = $("garlicLoadBtn");
-  btn.disabled = true;
-  btn.textContent = "DESCARGANDO...";
+  $("garlicLoadBtn").disabled = true;
   try {
-    const res = await fetch("/api/garlic/load", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, idx, save_name: slot ? slot.save_name : `slot_${idx}` }),
+    const data = await runWithProgress(`DESCARGANDO ${slot?.save_name || "SAVE"} DESDE PS5`, async () => {
+      const res = await fetch("/api/garlic/load", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, idx, save_name: slot ? slot.save_name : `slot_${idx}` }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Error cargando desde PS5.");
+      return json;
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Error cargando desde PS5.");
     state = data;
+    setDirty(false);
     renderAll();
-    showToast(`Descargado desde PS5 (${slot?.save_name}) y desmontado correctamente.`);
-  } catch (err) {
-    alert("Error: " + err.message);
+    showToast(`✓ Descargado desde PS5 (${slot?.save_name}) y desmontado correctamente.`);
+  } catch (_) {
   } finally {
-    btn.disabled = false;
-    btn.textContent = "CARGAR DESDE PS5";
+    $("garlicLoadBtn").disabled = false;
   }
 }
 
@@ -134,26 +228,63 @@ async function pushToGarlic() {
   );
   if (!ok) return;
 
-  const btn = $("pushPs5Btn");
-  btn.disabled = true;
-  btn.textContent = "ENVIANDO A PS5...";
+  $("pushPs5Btn").disabled = true;
   try {
-    const res = await fetch("/api/garlic/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildPatchPayload()),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Error subiendo a la PS5.");
+    const data = await runWithProgress(
+      `ENVIANDO ${state.garlic.save_name} A PS5`,
+      async () => {
+        const res = await fetch("/api/garlic/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildPatchPayload()),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Error subiendo a la PS5.");
+        return json;
+      },
+      true // Dejar el modal abierto al finalizar para confirmar visualmente el desmontaje
+    );
+    setDirty(false);
     $("metaMd5").textContent = data.md5;
     showToast(
       `✓ ${data.save_name} actualizado y desmontado en PS5 | Backup local: ${data.backup} | MD5: ${data.md5}`
     );
-  } catch (err) {
-    showToast("Error PS5: " + err.message, true);
+  } catch (_) {
   } finally {
-    btn.disabled = false;
-    btn.textContent = "ENVIAR A PS5 (AUTO-DESMONTAR)";
+    $("pushPs5Btn").disabled = false;
+  }
+}
+
+async function exportSave() {
+  $("exportBtn").disabled = true;
+  try {
+    const result = await runWithProgress("GENERANDO CHECKPOINT.DAT", async () => {
+      const res = await fetch("/api/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildPatchPayload()),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Error al exportar.");
+      }
+      const md5 = res.headers.get("X-DS2-MD5") || "";
+      const repacked = res.headers.get("X-DS2-Repacked") || "";
+      const blob = await res.blob();
+      return { md5, repacked, blob };
+    });
+
+    const url = URL.createObjectURL(result.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "checkpoint.dat";
+    a.click();
+    URL.revokeObjectURL(url);
+    setDirty(false);
+    showToast(`✓ Exportado checkpoint.dat | Bloques recomprimidos: [${result.repacked}] | MD5: ${result.md5}`);
+  } catch (_) {
+  } finally {
+    $("exportBtn").disabled = false;
   }
 }
 
@@ -161,13 +292,7 @@ function renderAll() {
   $("dropZone").classList.add("hidden");
   $("workspace").classList.remove("hidden");
   $("exportBtn").disabled = false;
-
-  const pushBtn = $("pushPs5Btn");
-  if (state.garlic) {
-    pushBtn.classList.remove("hidden");
-  } else {
-    pushBtn.classList.add("hidden");
-  }
+  $("pushPs5Btn").classList.toggle("hidden", !state.garlic);
 
   $("metaTitle").textContent = state.title || "(Sin título)";
   $("metaDesc").textContent = state.description || "";
@@ -253,37 +378,9 @@ function applyBulk(onlyDiscovered) {
     for (const k of MAT_KEYS) fac.materials[k] = val;
     count++;
   }
+  setDirty(true);
   renderFacilities();
   showToast(`Se aplicó ${val} a ${count} instalaciones. Pulsa "ENVIAR A PS5" o "DESCARGAR .DAT".`);
-}
-
-async function exportSave() {
-  try {
-    $("exportBtn").disabled = true;
-    const res = await fetch("/api/export", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildPatchPayload()),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Error al exportar.");
-    }
-    const md5 = res.headers.get("X-DS2-MD5") || "";
-    const repacked = res.headers.get("X-DS2-Repacked") || "";
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "checkpoint.dat";
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(`Exportado checkpoint.dat | Bloques recomprimidos: [${repacked}] | MD5: ${md5}`);
-  } catch (err) {
-    showToast("Error: " + err.message, true);
-  } finally {
-    $("exportBtn").disabled = false;
-  }
 }
 
 // Eventos
@@ -307,6 +404,12 @@ $("facTbody").addEventListener("input", (e) => {
   } else if (inp.dataset.mat) {
     fac.materials[inp.dataset.mat] = Math.max(0, Math.min(999999, parseInt(inp.value || "0", 10)));
   }
+  setDirty(true);
+});
+
+["samChiral", "likesNpc", "likesPorters", "likesGiven", "clockDay", "clockHour", "playtimeHours"].forEach((id) => {
+  const el = $(id);
+  if (el) el.addEventListener("input", () => setDirty(true));
 });
 
 document.querySelectorAll(".tab").forEach((btn) => {

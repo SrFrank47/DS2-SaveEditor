@@ -36,6 +36,13 @@
         <span class="sub">PS5 LOCAL UTILITY · SrFrank47</span>
       </div>
     </div>
+ <div class="actions">
+   <span id="dirtyBadge" class="dirty-badge hidden">● CAMBIOS SIN GUARDAR</span>
+   <label class="btn btn-secondary" for="fileInput">[+] CARGAR ARCHIVO</label>
+   <input type="file" id="fileInput" accept=".dat" hidden />
+   <button id="exportBtn" class="btn btn-secondary" disabled>DESCARGAR .DAT</button>
+   <button id="pushPs5Btn" class="btn btn-primary hidden">ENVIAR A PS5 (AUTO-DESMONTAR)</button>
+ </div>
 
     <div class="actions">
       <label class="btn btn-secondary" for="fileInput">[+] CARGAR CHECKPOINT.DAT</label>
@@ -210,6 +217,23 @@
       </div>
     </section>
   </main>
+  <div class="modal-head">
+    <span class="badge-db" id="progressTitle">PROCESANDO OPERACIÓN</span>
+    <span class="mono" id="progressPct">0%</span>
+  </div>
+
+  <p id="progressStep" class="progress-step">Iniciando...</p>
+
+  <div class="progress-track">
+    <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
+  </div>
+
+  <ul id="progressLog" class="progress-log"></ul>
+
+  <div id="progressFooter" class="modal-footer hidden">
+    <button id="progressCloseBtn" class="btn btn-primary">ENTENDIDO</button>
+  </div>
+</div>
 
   <script src="app.js"></script>
 </body>

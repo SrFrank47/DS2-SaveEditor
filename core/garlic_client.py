@@ -136,13 +136,25 @@ class GarlicClient:
             )
         return res
 
-    def download_checkpoint(self, idx: int, filename: str = "checkpoint.dat") -> bytes:
+    def download_checkpoint(
+        self,
+        idx: int,
+        filename: str = "checkpoint.dat",
+        on_progress=None,
+    ) -> bytes:
+        if on_progress:
+            on_progress(15, f"Montando slot #{idx} en GarlicSaveMgr...")
         self.mount(idx)
         try:
+            if on_progress:
+                on_progress(45, f"Descargando {filename} desde la PS5 por LAN...")
             q = urllib.parse.quote(filename, safe="")
-            return self._request(
+            data = self._request(
                 f"/api/download_file?name={q}", method="GET", timeout=30
             )
+            if on_progress:
+                on_progress(70, "Desmontando guardado en la PS5...")
+            return data
         finally:
             try:
                 self.unmount()
@@ -150,11 +162,21 @@ class GarlicClient:
                 pass
 
     def upload_checkpoint(
-        self, idx: int, content: bytes, filename: str = "checkpoint.dat"
+        self,
+        idx: int,
+        content: bytes,
+        filename: str = "checkpoint.dat",
+        on_progress=None,
     ) -> Tuple[bool, str]:
+        if on_progress:
+            on_progress(72, f"Montando slot #{idx} en GarlicSaveMgr...")
         self.mount(idx)
         upload_err: Exception | None = None
         try:
+            if on_progress:
+                on_progress(
+                    82, f"Subiendo {filename} ({len(content):,} bytes) a la PS5..."
+                )
             q = urllib.parse.quote(filename, safe="")
             raw = self._request(
                 f"/api/upload_file?name={q}",
@@ -176,6 +198,10 @@ class GarlicClient:
         except Exception as exc:
             upload_err = exc
         finally:
+            if on_progress:
+                on_progress(
+                    94, "Desmontando guardado en la PS5 (confirmando cierre limpio)..."
+                )
             try:
                 self.unmount()
             except Exception as um_exc:
@@ -187,4 +213,8 @@ class GarlicClient:
         if upload_err is not None:
             raise upload_err
 
+        if on_progress:
+            on_progress(
+                100, "Guardado actualizado y desmontado correctamente en la PS5."
+            )
         return True, "Subido y desmontado correctamente en la PS5."
