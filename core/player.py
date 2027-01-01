@@ -1,5 +1,5 @@
 """
-DS2-SaveEditor - Lectura y edición de datos del jugador (Cristales de Sam, Likes, reloj, tiempo jugado).
+DS2-SaveEditor - Lectura y edición de datos del jugador (Cristales de Sam, Criptobiota, Likes, reloj, tiempo jugado).
 Licencia: GPL-3.0-or-later
 """
 
@@ -12,9 +12,11 @@ LIKES_SECTION_ID = 0x202659D5
 CLOCK_SECTION_ID = 0x3926C2C4
 SAM_CHIRAL_SECTION_ID = 0x58FF61E3
 SAM_CHIRAL_OFFSETS = (0x98E, 0x176D)
+SAM_CRYPTOBIOTES_OFFSET = 0x09FE
 
 MAX_LIKES = 99_999_999
 MAX_SAM_CHIRAL = 999_999.0
+MAX_CRYPTOBIOTES = 999.0
 
 
 def read_player_data(state: DS2SaveState) -> Dict[str, Any]:
@@ -22,6 +24,8 @@ def read_player_data(state: DS2SaveState) -> Dict[str, Any]:
         "playtime_hours": round(state.playtime_seconds / 3600.0, 2),
         "sam_chiral_supported": False,
         "sam_chiral_crystals": 0,
+        "sam_cryptobiotes_supported": False,
+        "sam_cryptobiotes": 0,
         "likes_supported": False,
         "likes_npc": 0,
         "likes_porters": 0,
@@ -36,6 +40,11 @@ def read_player_data(state: DS2SaveState) -> Dict[str, Any]:
         data["sam_chiral_supported"] = True
         val = struct.unpack_from("<f", sam_sec, SAM_CHIRAL_OFFSETS[0])[0]
         data["sam_chiral_crystals"] = int(round(val))
+
+    if sam_sec and len(sam_sec) >= SAM_CRYPTOBIOTES_OFFSET + 4:
+        data["sam_cryptobiotes_supported"] = True
+        c_val = struct.unpack_from("<f", sam_sec, SAM_CRYPTOBIOTES_OFFSET)[0]
+        data["sam_cryptobiotes"] = int(round(c_val))
 
     likes_sec = state.get_section_bytes(LIKES_SECTION_ID)
     if likes_sec and len(likes_sec) >= 48:
@@ -71,6 +80,18 @@ def apply_player_patch(state: DS2SaveState, patch: Dict[str, Any]) -> None:
         packed = struct.pack("<f", cq)
         for off in SAM_CHIRAL_OFFSETS:
             state.write_section_bytes(SAM_CHIRAL_SECTION_ID, off, packed)
+
+    if (
+        sam_sec
+        and len(sam_sec) >= SAM_CRYPTOBIOTES_OFFSET + 4
+        and "sam_cryptobiotes" in patch
+    ):
+        cb = max(0.0, min(MAX_CRYPTOBIOTES, float(patch["sam_cryptobiotes"])))
+        state.write_section_bytes(
+            SAM_CHIRAL_SECTION_ID,
+            SAM_CRYPTOBIOTES_OFFSET,
+            struct.pack("<f", cb),
+        )
 
     likes_sec = state.get_section_bytes(LIKES_SECTION_ID)
     if likes_sec and len(likes_sec) >= 48:

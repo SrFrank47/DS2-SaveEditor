@@ -1,14 +1,16 @@
 """
 DS2-SaveEditor - Servidor web local con integración GarlicSaveMgr y progreso en vivo.
-Uso: python app.py
+Uso: python app.py [--no-watchdog]
 Licencia: GPL-3.0-or-later
 """
 
 from __future__ import annotations
 import json
 import mimetypes
+import sys
 import threading
 import webbrowser
+from contextlib import nullcontext
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,6 +23,7 @@ from core.facilities import apply_facilities_patch, read_facilities
 from core.garlic_client import GarlicClient
 from core.player import apply_player_patch, read_player_data
 from core.savestate import DS2SaveState
+from core.watchdog import BrowserWatchdog
 
 HOST = "127.0.0.1"
 PORT = 8747
@@ -35,6 +38,7 @@ _CURRENT_CONTAINER: Optional[DS2Container] = None
 _CURRENT_STATE: Optional[DS2SaveState] = None
 _CURRENT_RAW: Optional[bytes] = None
 _CURRENT_GARLIC: Optional[dict] = None
+_WATCHDOG: Optional[BrowserWatchdog] = None
 
 _PROGRESS: dict = {
     "active": False,
@@ -42,6 +46,10 @@ _PROGRESS: dict = {
     "step": "",
     "log": [],
 }
+
+
+def _busy_ctx():
+    return _WATCHDOG.busy() if _WATCHDOG is not None else nullcontext()
 
 
 def _reset_progress(step: str = "Iniciando operación...", percent: int = 5) -> None:
@@ -135,9 +143,8 @@ def _save_local_backup(save_name: str, raw_bytes: bytes) -> str:
 class DS2Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         msg = fmt % args
-        if "/api/progress" not in msg:
+        if not any(p in msg for p in ("/api/progress", "/api/heartbeat")):
             print(f"[DS2] {msg}", flush=True)
-
 
     def _send_json(self, obj: dict, status: int = HTTPStatus.OK) -> None:
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -194,6 +201,24 @@ class DS2Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length) if length > 0 else b""
 
+        if path in ("/api/heartbeat", "/api/bye"):
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+            except Exception:
+                payload = {}
+            tab_id = str(payload.get("tab_id", ""))
+            if _WATCHDOG is not None:
+                if path == "/api/heartbeat":
+                    _WATCHDOG.heartbeat(
+                        tab_id, visible=bool(payload.get("visible", True))
+                    )
+                else:
+                    _WATCHDOG.bye(tab_id)
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
         if path == "/api/load":
             fname = unquote(self.headers.get("X-Filename", "checkpoint.dat"))
             try:
@@ -221,29 +246,30 @@ class DS2Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/export":
-            try:
-                _reset_progress("Preparando exportación de checkpoint.dat...", 10)
-                patch = json.loads(body.decode("utf-8")) if body else {}
-                with _LOCK:
-                    out_bytes, new_md5, repacked = _apply_patch_and_build(
-                        patch, p_start=25, p_end=88
+            with _busy_ctx():
+                try:
+                    _reset_progress("Preparando exportación de checkpoint.dat...", 10)
+                    patch = json.loads(body.decode("utf-8")) if body else {}
+                    with _LOCK:
+                        out_bytes, new_md5, repacked = _apply_patch_and_build(
+                            patch, p_start=25, p_end=88
+                        )
+                    _finish_progress(
+                        "Archivo checkpoint.dat generado y listo para descargar."
                     )
-                _finish_progress(
-                    "Archivo checkpoint.dat generado y listo para descargar."
-                )
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header(
-                    "Content-Disposition", 'attachment; filename="checkpoint.dat"'
-                )
-                self.send_header("Content-Length", str(len(out_bytes)))
-                self.send_header("X-DS2-MD5", new_md5)
-                self.send_header("X-DS2-Repacked", ",".join(map(str, repacked)))
-                self.end_headers()
-                self.wfile.write(out_bytes)
-            except Exception as exc:
-                _update_progress(100, f"Error: {exc}", active=False)
-                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header(
+                        "Content-Disposition", 'attachment; filename="checkpoint.dat"'
+                    )
+                    self.send_header("Content-Length", str(len(out_bytes)))
+                    self.send_header("X-DS2-MD5", new_md5)
+                    self.send_header("X-DS2-Repacked", ",".join(map(str, repacked)))
+                    self.end_headers()
+                    self.wfile.write(out_bytes)
+                except Exception as exc:
+                    _update_progress(100, f"Error: {exc}", active=False)
+                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             return
 
         if path == "/api/garlic/saves":
@@ -266,106 +292,124 @@ class DS2Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/garlic/load":
-            try:
-                req = json.loads(body.decode("utf-8")) if body else {}
-                client = GarlicClient(req.get("url", ""))
-                idx = int(req["idx"])
-                save_name = str(req.get("save_name", f"slot_{idx}"))
-                _reset_progress(f"Iniciando descarga de {save_name} desde PS5...", 5)
+            with _busy_ctx():
+                try:
+                    req = json.loads(body.decode("utf-8")) if body else {}
+                    client = GarlicClient(req.get("url", ""))
+                    idx = int(req["idx"])
+                    save_name = str(req.get("save_name", f"slot_{idx}"))
+                    _reset_progress(
+                        f"Iniciando descarga de {save_name} desde PS5...", 5
+                    )
 
-                raw = client.download_checkpoint(idx, on_progress=_update_progress)
+                    raw = client.download_checkpoint(idx, on_progress=_update_progress)
 
-                _update_progress(82, "Descifrando XOR y descomprimiendo bloques LZ4...")
-                container = DS2Container.from_bytes(
-                    raw, source_name=f"{save_name}/checkpoint.dat"
-                )
-                _update_progress(92, "Verificando integridad MD5 y secciones Decima...")
-                state = DS2SaveState(container.get_payload())
-                with _LOCK:
-                    _CURRENT_CONTAINER = container
-                    _CURRENT_STATE = state
-                    _CURRENT_RAW = raw
-                    _CURRENT_GARLIC = {
-                        "url": client.base_url,
-                        "idx": idx,
-                        "save_name": save_name,
-                    }
-                    res = _build_session_payload()
-                    res["loaded"] = True
-                _finish_progress(f"{save_name} cargado y desmontado correctamente.")
-                self._send_json(res)
-            except Exception as exc:
-                _update_progress(100, f"Error: {exc}", active=False)
-                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                    _update_progress(
+                        82, "Descifrando XOR y descomprimiendo bloques LZ4..."
+                    )
+                    container = DS2Container.from_bytes(
+                        raw, source_name=f"{save_name}/checkpoint.dat"
+                    )
+                    _update_progress(
+                        92, "Verificando integridad MD5 y secciones Decima..."
+                    )
+                    state = DS2SaveState(container.get_payload())
+                    with _LOCK:
+                        _CURRENT_CONTAINER = container
+                        _CURRENT_STATE = state
+                        _CURRENT_RAW = raw
+                        _CURRENT_GARLIC = {
+                            "url": client.base_url,
+                            "idx": idx,
+                            "save_name": save_name,
+                        }
+                        res = _build_session_payload()
+                        res["loaded"] = True
+                    _finish_progress(f"{save_name} cargado y desmontado correctamente.")
+                    self._send_json(res)
+                except Exception as exc:
+                    _update_progress(100, f"Error: {exc}", active=False)
+                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             return
 
         if path == "/api/garlic/save":
-            try:
-                patch = json.loads(body.decode("utf-8")) if body else {}
-                _reset_progress("Iniciando envío seguro hacia la PS5...", 5)
+            with _busy_ctx():
+                try:
+                    patch = json.loads(body.decode("utf-8")) if body else {}
+                    _reset_progress("Iniciando envío seguro hacia la PS5...", 5)
 
-                with _LOCK:
-                    if not _CURRENT_GARLIC or _CURRENT_RAW is None:
-                        raise RuntimeError(
-                            "No hay ningún slot de GarlicSaveMgr cargado."
+                    with _LOCK:
+                        if not _CURRENT_GARLIC or _CURRENT_RAW is None:
+                            raise RuntimeError(
+                                "No hay ningún slot de GarlicSaveMgr cargado."
+                            )
+                        garlic_info = dict(_CURRENT_GARLIC)
+                        _update_progress(
+                            12,
+                            f"Creando copia de seguridad local de {garlic_info['save_name']}...",
                         )
-                    garlic_info = dict(_CURRENT_GARLIC)
-                    _update_progress(
-                        12,
-                        f"Creando copia de seguridad local de {garlic_info['save_name']}...",
-                    )
-                    backup_rel = _save_local_backup(
-                        garlic_info["save_name"], _CURRENT_RAW
-                    )
-                    out_bytes, new_md5, repacked = _apply_patch_and_build(
-                        patch, p_start=24, p_end=64
+                        backup_rel = _save_local_backup(
+                            garlic_info["save_name"], _CURRENT_RAW
+                        )
+                        out_bytes, new_md5, repacked = _apply_patch_and_build(
+                            patch, p_start=24, p_end=64
+                        )
+
+                    client = GarlicClient(garlic_info["url"])
+                    _, msg = client.upload_checkpoint(
+                        garlic_info["idx"], out_bytes, on_progress=_update_progress
                     )
 
-                client = GarlicClient(garlic_info["url"])
-                _, msg = client.upload_checkpoint(
-                    garlic_info["idx"], out_bytes, on_progress=_update_progress
-                )
+                    new_container = DS2Container.from_bytes(
+                        out_bytes,
+                        source_name=f"{garlic_info['save_name']}/checkpoint.dat",
+                    )
+                    new_state = DS2SaveState(new_container.get_payload())
+                    with _LOCK:
+                        _CURRENT_CONTAINER = new_container
+                        _CURRENT_STATE = new_state
+                        _CURRENT_RAW = out_bytes
 
-                new_container = DS2Container.from_bytes(
-                    out_bytes, source_name=f"{garlic_info['save_name']}/checkpoint.dat"
-                )
-                new_state = DS2SaveState(new_container.get_payload())
-                with _LOCK:
-                    _CURRENT_CONTAINER = new_container
-                    _CURRENT_STATE = new_state
-                    _CURRENT_RAW = out_bytes
-
-                _finish_progress(
-                    f"{garlic_info['save_name']} actualizado y desmontado en PS5."
-                )
-                self._send_json(
-                    {
-                        "ok": True,
-                        "message": msg,
-                        "md5": new_md5,
-                        "repacked": repacked,
-                        "backup": backup_rel,
-                        "save_name": garlic_info["save_name"],
-                    }
-                )
-            except Exception as exc:
-                _update_progress(100, f"Error: {exc}", active=False)
-                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                    _finish_progress(
+                        f"{garlic_info['save_name']} actualizado y desmontado en PS5."
+                    )
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "message": msg,
+                            "md5": new_md5,
+                            "repacked": repacked,
+                            "backup": backup_rel,
+                            "save_name": garlic_info["save_name"],
+                        }
+                    )
+                except Exception as exc:
+                    _update_progress(100, f"Error: {exc}", active=False)
+                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             return
 
         self.send_error(HTTPStatus.NOT_FOUND, "Endpoint no encontrado")
 
 
 def main() -> None:
+    global _WATCHDOG
     server = ThreadingHTTPServer((HOST, PORT), DS2Handler)
+    daemon_threads = True
+    _WATCHDOG = BrowserWatchdog(on_shutdown=server.shutdown)
+    use_watchdog = "--no-watchdog" not in sys.argv
+    if use_watchdog:
+        _WATCHDOG.start()
+
     url = f"http://{HOST}:{PORT}"
     print("=" * 60)
     print("  DS2-SaveEditor — Death Stranding 2 (PS5)")
     print("=" * 60)
     print(f"  Interfaz abierta en : {url}")
     print("  Estado              : Motor local activo (100% offline/LAN)")
-    print("  IMPORTANTE          : Manten esta ventana abierta mientras")
-    print("                        usas el editor. Pulsa Ctrl+C para salir.")
+    if use_watchdog:
+        print("  Cierre automático   : Activo al cerrar la pestaña (o Ctrl+C)")
+    else:
+        print("  Cierre automático   : Desactivado (--no-watchdog)")
     print("=" * 60)
     threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
@@ -373,6 +417,8 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nCerrando DS2-SaveEditor...")
     finally:
+        if _WATCHDOG is not None:
+            _WATCHDOG.stop()
         server.server_close()
 
 

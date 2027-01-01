@@ -132,6 +132,8 @@ function buildPatchPayload() {
       clock_day: parseInt($("clockDay").value || "0", 10),
       clock_hour: parseFloat($("clockHour").value || "0"),
       playtime_hours: parseFloat($("playtimeHours").value || "0"),
+      sam_cryptobiotes: parseInt($("samCryptobiotes")?.value || "0", 10),
+
     },
   };
 }
@@ -188,16 +190,23 @@ async function connectGarlic() {
       }
     });
 
-    garlicSlots = data.saves;
+    garlicSlots = [...data.saves].sort((a, b) => {
+      const aBu = a.save_name.startsWith("sdimg_sce_bu_") ? 1 : 0;
+      const bBu = b.save_name.startsWith("sdimg_sce_bu_") ? 1 : 0;
+      return aBu - bBu;
+    });
     const sel = $("garlicSlotSelect");
     sel.innerHTML = "";
     const tags = { manual: "[MANUAL ★]", autosave: "[AUTO]", checkpoint: "[CHK]", other: "[OTRO]" };
     for (const s of garlicSlots) {
       const opt = document.createElement("option");
       opt.value = String(s.idx);
-      opt.textContent = `${tags[s.save_kind] || ""} ${s.save_name}`;
+      const isBackup = s.save_name.startsWith("sdimg_sce_bu_");
+      const prefix = isBackup ? "[BACKUP PS5]" : (tags[s.save_kind] || "");
+      opt.textContent = `${prefix} ${s.save_name}`;
       sel.appendChild(opt);
     }
+
     sel.classList.remove("hidden");
     $("garlicLoadBtn").classList.remove("hidden");
     $("garlicHint").textContent = `PS5 conectada (${data.url}) · ${garlicSlots.length} guardados de Death Stranding 2 detectados.`;
@@ -367,6 +376,8 @@ function renderPlayer() {
   $("clockDay").value = p.clock_day;
   $("clockHour").value = p.clock_hour;
   $("playtimeHours").value = p.playtime_hours;
+  if ($("samCryptobiotes")) $("samCryptobiotes").value = p.sam_cryptobiotes ?? 0;
+
 }
 
 function renderSections() {
@@ -421,7 +432,7 @@ $("facTbody").addEventListener("input", (e) => {
   setDirty(true);
 });
 
-["samChiral", "likesNpc", "likesPorters", "likesGiven", "clockDay", "clockHour", "playtimeHours"].forEach((id) => {
+["samChiral", "samCryptobiotes", "likesNpc", "likesPorters", "likesGiven", "clockDay", "clockHour", "playtimeHours"].forEach((id) => {
   const el = $(id);
   if (el) el.addEventListener("input", () => setDirty(true));
 });
@@ -452,3 +463,60 @@ document.addEventListener("drop", (e) => {
   const f = e.dataTransfer?.files?.[0];
   if (f) uploadFile(f);
 });
+
+/* === Watchdog de pestaña / navegador === */
+const makeTabId = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+let TAB_ID = makeTabId();
+
+function postLifecycle(url, payload, useBeacon = false) {
+  const body = JSON.stringify(payload);
+  if (useBeacon && navigator.sendBeacon) {
+    const blob = new Blob([body], { type: "text/plain;charset=UTF-8" });
+    if (navigator.sendBeacon(url, blob)) return;
+  }
+  fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    keepalive: true,
+    cache: "no-store",
+  }).catch(() => {});
+}
+
+function sendHeartbeat(useBeacon = false) {
+  postLifecycle(
+    "/api/heartbeat",
+    { tab_id: TAB_ID, visible: document.visibilityState === "visible" },
+    useBeacon
+  );
+}
+
+sendHeartbeat();
+setInterval(() => sendHeartbeat(false), 5000);
+
+document.addEventListener("visibilitychange", () => {
+  sendHeartbeat(document.visibilityState === "hidden");
+});
+
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) TAB_ID = makeTabId();
+  sendHeartbeat(false);
+});
+
+
+window.addEventListener("beforeunload", (e) => {
+  if (isDirty) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+window.addEventListener("pagehide", () => {
+  postLifecycle("/api/bye", { tab_id: TAB_ID }, true);
+});
+
+
